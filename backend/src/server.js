@@ -10,6 +10,7 @@ const rateLimit = require("express-rate-limit");
 const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
+const novelRoutes = require("./routes/novelRoutes");
 
 const app = express();
 
@@ -109,6 +110,9 @@ app.get("/api/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
+// Novel routes
+app.use("/api/novels", novelRoutes);
 
 // 404 handler
 app.use((req, res) => {
