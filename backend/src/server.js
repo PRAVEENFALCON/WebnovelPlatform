@@ -11,6 +11,7 @@ const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
 const novelRoutes = require("./routes/novelRoutes");
+const chapterRoutes = require("./routes/chapterRoutes");
 
 const app = express();
 
@@ -113,6 +114,9 @@ app.use("/api/auth", authRoutes);
 
 // Novel routes
 app.use("/api/novels", novelRoutes);
+
+// Chapter routes
+app.use("/api/chapters", chapterRoutes);
 
 // 404 handler
 app.use((req, res) => {
