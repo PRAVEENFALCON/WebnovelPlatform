@@ -11,8 +11,8 @@ const {
     deleteChapter
 } = require("../controllers/chapterController");
 
-const { protect } = require("../middleware/authMiddleware");
-const { authorizeRoles } = require("../middleware/roleMiddleware");
+const protect = require("../middleware/authMiddleware");
+const authorizeRoles = require("../middleware/roleMiddleware");
 
 // Public routes
 router.get("/novel/:novelId", getNovelChapters);
