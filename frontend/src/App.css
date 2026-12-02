@@ -1147,3 +1147,30 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Chapter Manager inside Author Dashboard */
+.chapters-btn {
+  background: #3d2f7a;
+  color: #e9d5ff;
+  border: 1px solid #5b46b5;
+}
+
+.chapters-btn:hover {
+  background: #4e3b9b;
+}
+
+.chapter-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.chapter-preview {
+  white-space: pre-wrap;
+}
+
+@media (max-width: 650px) {
+  .chapter-form-row {
+    grid-template-columns: 1fr;
+  }
+}

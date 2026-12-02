@@ -2,12 +2,12 @@
 import { useState } from 'react'
 import api from '../services/api'
 
-function Auth({ onLogin, onClose, initialMode = 'login' }) {
+function Auth({ onLogin, onClose, initialMode = 'login', initialRole = 'reader' }) {
   const [isRegister, setIsRegister] = useState(initialMode === 'register')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('reader')
+  const [role, setRole] = useState(initialRole)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)

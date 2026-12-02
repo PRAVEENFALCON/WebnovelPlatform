@@ -16,6 +16,7 @@ function App() {
   const [user, setUser] = useState(null)
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('login')
+  const [authRole, setAuthRole] = useState('reader')
 
   const [selectedNovelId, setSelectedNovelId] = useState(null)
   const [selectedChapterId, setSelectedChapterId] = useState(null)
@@ -42,8 +43,36 @@ function App() {
   }, [])
 
   useEffect(() => {
-    fetchNovels()
-  }, [fetchNovels])
+    let active = true
+
+    const loadInitialNovels = async () => {
+      try {
+        const response = await api.get('/novels')
+        if (!active) return
+
+        const result = response.data
+        const novelsData =
+          result.novels ||
+          result.data ||
+          (Array.isArray(result) ? result : [])
+
+        setNovels(Array.isArray(novelsData) ? novelsData : [])
+        setError('')
+      } catch (err) {
+        if (!active) return
+        console.error('Error fetching novels:', err)
+        setError('Unable to load novels. Please make sure the backend is running.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadInitialNovels()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     const checkLogin = async () => {
@@ -58,8 +87,9 @@ function App() {
     checkLogin()
   }, [])
 
-  const openAuth = (mode) => {
+  const openAuth = (mode, defaultRole = 'reader') => {
     setAuthMode(mode)
+    setAuthRole(defaultRole)
     setAuthOpen(true)
   }
 
@@ -189,7 +219,7 @@ function App() {
         {dashboardView === 'admin' && user?.role === 'admin' ? (
           <AdminDashboard onNovelsChange={fetchNovels} />
         ) : dashboardView === 'author' ? (
-          <AuthorDashboard />
+          <AuthorDashboard onNovelsChange={fetchNovels} />
         ) : selectedChapterId ? (
           <ChapterReader
             chapterId={selectedChapterId}
@@ -228,12 +258,22 @@ function App() {
                     Explore Novels
                   </button>
 
-                  <button
-                    className="secondary-btn"
-                    onClick={() => openAuth('register')}
-                  >
-                    Start Writing
-                  </button>
+                  {(!user || ['author', 'admin'].includes(user.role)) && (
+                    <button
+                      className="secondary-btn"
+                      onClick={() => {
+                        if (user) {
+                          setSelectedNovelId(null)
+                          setSelectedChapterId(null)
+                          setDashboardView('author')
+                        } else {
+                          openAuth('register', 'author')
+                        }
+                      }}
+                    >
+                      Start Writing
+                    </button>
+                  )}
                 </div>
               </div>
             </section>
@@ -312,6 +352,7 @@ function App() {
           onLogin={handleLogin}
           onClose={() => setAuthOpen(false)}
           initialMode={authMode}
+          initialRole={authRole}
         />
       )}
     </div>
