@@ -2,18 +2,22 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import api from './services/api'
+import Auth from './components/Auth'
 
 function App() {
   const [novels, setNovels] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [user, setUser] = useState(null)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState('login')
+
+  // Fetch published novels
   useEffect(() => {
     const fetchNovels = async () => {
       try {
         const response = await api.get('/novels')
-
-        // Handle common API response formats
         const result = response.data
 
         const novelsData =
@@ -24,7 +28,7 @@ function App() {
         setNovels(Array.isArray(novelsData) ? novelsData : [])
       } catch (error) {
         console.error('Error fetching novels:', error)
-        setError('Unable to load novels. Please make sure the backend server is running.')
+        setError('Unable to load novels. Please make sure the backend is running.')
       } finally {
         setLoading(false)
       }
@@ -32,6 +36,40 @@ function App() {
 
     fetchNovels()
   }, [])
+
+  // Check whether the user is already logged in
+  useEffect(() => {
+    const checkLogin = async () => {
+      try {
+        const response = await api.get('/auth/me')
+        setUser(response.data.user || response.data)
+      } catch {
+        setUser(null)
+      }
+    }
+
+    checkLogin()
+  }, [])
+
+  const openAuth = (mode) => {
+    setAuthMode(mode)
+    setAuthOpen(true)
+  }
+
+  const handleLogin = (loggedInUser) => {
+    setUser(loggedInUser)
+    setAuthOpen(false)
+  }
+
+  const handleLogout = async () => {
+    try {
+      await api.post('/auth/logout')
+      setUser(null)
+    } catch (error) {
+      console.error('Logout error:', error)
+      setUser(null)
+    }
+  }
 
   return (
     <div className="app">
@@ -48,8 +86,33 @@ function App() {
         </div>
 
         <div className="nav-actions">
-          <button className="login-btn">Login</button>
-          <button className="signup-btn">Sign Up</button>
+          {user ? (
+            <>
+              <span className="welcome-user">
+                Hi, {user.username || user.name || 'Reader'}
+              </span>
+
+              <button className="login-btn" onClick={handleLogout}>
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="login-btn"
+                onClick={() => openAuth('login')}
+              >
+                Login
+              </button>
+
+              <button
+                className="signup-btn"
+                onClick={() => openAuth('register')}
+              >
+                Sign Up
+              </button>
+            </>
+          )}
         </div>
       </nav>
 
@@ -70,8 +133,21 @@ function App() {
             </p>
 
             <div className="hero-buttons">
-              <button className="primary-btn">Explore Novels</button>
-              <button className="secondary-btn">Start Writing</button>
+              <button
+                className="primary-btn"
+                onClick={() => document.getElementById('featured')?.scrollIntoView({
+                  behavior: 'smooth',
+                })}
+              >
+                Explore Novels
+              </button>
+
+              <button
+                className="secondary-btn"
+                onClick={() => openAuth('register')}
+              >
+                Start Writing
+              </button>
             </div>
           </div>
         </section>
@@ -118,10 +194,7 @@ function App() {
                     <div
                       className={`novel-cover ${coverClasses[index % coverClasses.length]}`}
                     >
-                      <span>
-                        {novel.genres?.[0] || 'NOVEL'}
-                      </span>
-
+                      <span>{novel.genres?.[0] || 'NOVEL'}</span>
                       <h3>{novel.title}</h3>
                     </div>
 
@@ -140,6 +213,14 @@ function App() {
           )}
         </section>
       </main>
+
+      {authOpen && (
+        <Auth
+          onLogin={handleLogin}
+          onClose={() => setAuthOpen(false)}
+          initialMode={authMode}
+        />
+      )}
     </div>
   )
 }

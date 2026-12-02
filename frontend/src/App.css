@@ -410,3 +410,17 @@ button {
     padding: 25px;
   }
 }
+
+
+/* Logged-in user navbar */
+.welcome-user {
+  color: #c4b5fd;
+  font-size: 14px;
+  padding: 0 8px;
+}
+
+@media (max-width: 650px) {
+  .welcome-user {
+    font-size: 12px;
+  }
+}
