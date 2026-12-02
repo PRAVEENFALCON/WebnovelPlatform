@@ -69,9 +69,9 @@ function App() {
   const handleLogout = async () => {
     try {
       await api.post('/auth/logout')
-      setUser(null)
     } catch (error) {
       console.error('Logout error:', error)
+    } finally {
       setUser(null)
       setShowDashboard(false)
     }

@@ -4,12 +4,27 @@ const User = require("../models/User");
 
 const registerUser = async (req, res) => {
     try {
-        const { username, email, password } = req.body;
+        const { username, email, password, role } = req.body;
 
         // Validate required fields
         if (!username || !email || !password) {
             return res.status(400).json({
                 message: "Username, email, and password are required",
+            });
+        }
+
+        // Validate role selection (readers and authors only; never admin)
+        const allowedRoles = ["reader", "author"];
+        const selectedRole =
+            role === undefined || role === ""
+                ? "reader"
+                : typeof role === "string"
+                    ? role.trim().toLowerCase()
+                    : "";
+
+        if (!allowedRoles.includes(selectedRole)) {
+            return res.status(400).json({
+                message: "Role must be either reader or author",
             });
         }
 
@@ -54,8 +69,8 @@ const registerUser = async (req, res) => {
             password,
 
             // IMPORTANT:
-            // Users cannot choose their own privileged role.
-            role: "reader",
+            // Users can only self-register as reader or author, never admin.
+            role: selectedRole,
         });
 
         res.status(201).json({

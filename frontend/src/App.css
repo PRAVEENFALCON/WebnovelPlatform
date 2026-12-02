@@ -756,3 +756,40 @@ button {
     width: 100%;
   }
 }
+
+/* Role selector during registration */
+.role-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.role-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  background: #0b1020;
+  border: 1px solid #303b52;
+  border-radius: 8px;
+  color: #d5d9e4;
+  text-align: left;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.role-option strong {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.role-option span {
+  font-size: 12px;
+  font-weight: 400;
+  color: #9ca7bb;
+}
+
+.role-option.active {
+  border-color: #8b70ff;
+  background: rgba(124, 92, 255, 0.14);
+}

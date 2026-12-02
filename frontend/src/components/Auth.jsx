@@ -7,6 +7,7 @@ function Auth({ onLogin, onClose, initialMode = 'login' }) {
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [role, setRole] = useState('reader')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
@@ -22,7 +23,7 @@ function Auth({ onLogin, onClose, initialMode = 'login' }) {
       const endpoint = isRegister ? '/auth/register' : '/auth/login'
 
       const data = isRegister
-        ? { username, email, password }
+        ? { username, email, password, role }
         : { email, password }
 
       const response = await api.post(endpoint, data)
@@ -37,6 +38,7 @@ function Auth({ onLogin, onClose, initialMode = 'login' }) {
         setIsRegister(false)
         setUsername('')
         setPassword('')
+        setRole('reader')
       }
     } catch (error) {
       setIsError(true)
@@ -70,18 +72,45 @@ function Auth({ onLogin, onClose, initialMode = 'login' }) {
 
         <form onSubmit={handleSubmit}>
           {isRegister && (
-            <div className="form-group">
-              <label>Username</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username"
-                minLength={3}
-                maxLength={30}
-                required
-              />
-            </div>
+            <>
+              <div className="form-group">
+                <label>Username</label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username"
+                  minLength={3}
+                  maxLength={30}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Sign up as</label>
+                <div className="role-selector" role="radiogroup" aria-label="Account role">
+                  <button
+                    type="button"
+                    className={`role-option ${role === 'reader' ? 'active' : ''}`}
+                    onClick={() => setRole('reader')}
+                    aria-pressed={role === 'reader'}
+                  >
+                    <strong>Reader</strong>
+                    <span>Read &amp; bookmark novels</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`role-option ${role === 'author' ? 'active' : ''}`}
+                    onClick={() => setRole('author')}
+                    aria-pressed={role === 'author'}
+                  >
+                    <strong>Author</strong>
+                    <span>Write &amp; publish novels</span>
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
           <div className="form-group">
