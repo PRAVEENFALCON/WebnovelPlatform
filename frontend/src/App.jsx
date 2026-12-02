@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import api from './services/api'
 import Auth from './components/Auth'
@@ -7,6 +7,12 @@ import NovelDetails from './components/NovelDetails'
 import ChapterReader from './components/ChapterReader'
 import AuthorDashboard from './components/AuthorDashboard'
 import AdminDashboard from './components/AdminDashboard'
+
+const parseNovels = (result) => {
+  const data =
+    result?.novels || result?.data || (Array.isArray(result) ? result : [])
+  return Array.isArray(data) ? data : []
+}
 
 function App() {
   const [novels, setNovels] = useState([])
@@ -22,17 +28,10 @@ function App() {
   const [selectedChapterId, setSelectedChapterId] = useState(null)
   const [dashboardView, setDashboardView] = useState(null)
 
-  const fetchNovels = useCallback(async () => {
+  const fetchNovels = async () => {
     try {
       const response = await api.get('/novels')
-      const result = response.data
-
-      const novelsData =
-        result.novels ||
-        result.data ||
-        (Array.isArray(result) ? result : [])
-
-      setNovels(Array.isArray(novelsData) ? novelsData : [])
+      setNovels(parseNovels(response.data))
       setError('')
     } catch (err) {
       console.error('Error fetching novels:', err)
@@ -40,38 +39,22 @@ function App() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }
 
   useEffect(() => {
-    let active = true
-
-    const loadInitialNovels = async () => {
-      try {
-        const response = await api.get('/novels')
-        if (!active) return
-
-        const result = response.data
-        const novelsData =
-          result.novels ||
-          result.data ||
-          (Array.isArray(result) ? result : [])
-
-        setNovels(Array.isArray(novelsData) ? novelsData : [])
+    api
+      .get('/novels')
+      .then((response) => {
+        setNovels(parseNovels(response.data))
         setError('')
-      } catch (err) {
-        if (!active) return
+      })
+      .catch((err) => {
         console.error('Error fetching novels:', err)
         setError('Unable to load novels. Please make sure the backend is running.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    loadInitialNovels()
-
-    return () => {
-      active = false
-    }
+      })
+      .finally(() => {
+        setLoading(false)
+      })
   }, [])
 
   useEffect(() => {

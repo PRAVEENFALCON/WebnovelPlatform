@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import api from '../services/api'
 
 function AdminDashboard({ onNovelsChange }) {
@@ -8,9 +8,8 @@ function AdminDashboard({ onNovelsChange }) {
   const [isError, setIsError] = useState(false)
   const [activeTab, setActiveTab] = useState('authors')
   const [searchQuery, setSearchQuery] = useState('')
-  const [busyKey, setBusyKey] = useState('')
 
-  const fetchOverview = useCallback(async () => {
+  const refreshOverview = async () => {
     try {
       const response = await api.get('/admin/overview')
       setOverview(response.data)
@@ -18,141 +17,108 @@ function AdminDashboard({ onNovelsChange }) {
     } catch (error) {
       console.error('Error loading admin overview:', error)
       setMessage(
-        error.response?.data?.message ||
-          'Unable to load admin dashboard data.'
+        error.response?.data?.message || 'Unable to load admin dashboard data.'
       )
       setIsError(true)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }
 
   useEffect(() => {
-    let active = true
-
-    const loadInitial = async () => {
-      try {
-        const response = await api.get('/admin/overview')
-        if (!active) return
+    api
+      .get('/admin/overview')
+      .then((response) => {
         setOverview(response.data)
         setIsError(false)
-      } catch (error) {
-        if (!active) return
+      })
+      .catch((error) => {
         console.error('Error loading admin overview:', error)
         setMessage(
-          error.response?.data?.message ||
-            'Unable to load admin dashboard data.'
+          error.response?.data?.message || 'Unable to load admin dashboard data.'
         )
         setIsError(true)
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    loadInitial()
-
-    return () => {
-      active = false
-    }
+      })
+      .finally(() => {
+        setLoading(false)
+      })
   }, [])
-
-  const handleRefresh = async () => {
-    setLoading(true)
-    setMessage('')
-    await fetchOverview()
-  }
 
   const handleToggleUserStatus = async (user) => {
     const actionLabel = user.isActive ? 'suspend' : 'activate'
-    const confirmed = window.confirm(
-      `Are you sure you want to ${actionLabel} "${user.username}"?`
-    )
-    if (!confirmed) return
+    if (!window.confirm(`Are you sure you want to ${actionLabel} "${user.username}"?`)) {
+      return
+    }
 
     try {
-      setBusyKey(`status-${user._id}`)
       const response = await api.patch(`/admin/users/${user._id}/status`, {
-        isActive: !user.isActive,
+        isActive: !user.isActive
       })
       setMessage(response.data.message)
       setIsError(false)
-      await fetchOverview()
+      await refreshOverview()
     } catch (error) {
-      setMessage(
-        error.response?.data?.message || 'Failed to update account status.'
-      )
+      setMessage(error.response?.data?.message || 'Failed to update account status.')
       setIsError(true)
-    } finally {
-      setBusyKey('')
     }
   }
 
   const handleChangeUserRole = async (user, nextRole) => {
-    const confirmed = window.confirm(
-      `Change "${user.username}" role from ${user.role} to ${nextRole}?`
-    )
-    if (!confirmed) return
+    if (!window.confirm(`Change "${user.username}" role from ${user.role} to ${nextRole}?`)) {
+      return
+    }
 
     try {
-      setBusyKey(`role-${user._id}`)
       const response = await api.patch(`/admin/users/${user._id}/role`, {
-        role: nextRole,
+        role: nextRole
       })
       setMessage(response.data.message)
       setIsError(false)
-      await fetchOverview()
+      await refreshOverview()
     } catch (error) {
-      setMessage(
-        error.response?.data?.message || 'Failed to update user role.'
-      )
+      setMessage(error.response?.data?.message || 'Failed to update user role.')
       setIsError(true)
-    } finally {
-      setBusyKey('')
     }
   }
 
   const handleToggleNovelPublication = async (novel) => {
-    const nextStatus =
-      novel.publicationStatus === 'Published' ? 'Draft' : 'Published'
+    const nextStatus = novel.publicationStatus === 'Published' ? 'Draft' : 'Published'
 
     try {
-      setBusyKey(`pub-${novel._id}`)
       const response = await api.patch(
         `/admin/novels/${novel._id}/publication-status`,
         { publicationStatus: nextStatus }
       )
       setMessage(response.data.message)
       setIsError(false)
-      await fetchOverview()
+      await refreshOverview()
       onNovelsChange?.()
     } catch (error) {
       setMessage(
         error.response?.data?.message || 'Failed to update publication status.'
       )
       setIsError(true)
-    } finally {
-      setBusyKey('')
     }
   }
 
   const handleDeleteNovel = async (novel) => {
-    const confirmed = window.confirm(
-      `Delete "${novel.title}" and all of its chapters? This cannot be undone.`
-    )
-    if (!confirmed) return
+    if (
+      !window.confirm(
+        `Delete "${novel.title}" and all of its chapters? This cannot be undone.`
+      )
+    ) {
+      return
+    }
 
     try {
-      setBusyKey(`del-${novel._id}`)
       const response = await api.delete(`/admin/novels/${novel._id}`)
       setMessage(response.data.message)
       setIsError(false)
-      await fetchOverview()
+      await refreshOverview()
       onNovelsChange?.()
     } catch (error) {
       setMessage(error.response?.data?.message || 'Failed to delete novel.')
       setIsError(true)
-    } finally {
-      setBusyKey('')
     }
   }
 
@@ -161,26 +127,23 @@ function AdminDashboard({ onNovelsChange }) {
     activeAuthors: 0,
     totalReaders: 0,
     activeReaders: 0,
-    totalAdmins: 0,
     totalNovels: 0,
     publishedNovels: 0,
     draftNovels: 0,
     totalChapters: 0,
     publishedChapters: 0,
-    totalBookmarks: 0,
+    totalBookmarks: 0
   }
 
   const query = searchQuery.trim().toLowerCase()
 
   const filteredAuthors = (overview?.authors || []).filter((author) => {
     if (!query) return true
-    const matchesAuthor =
+    return (
       author.username.toLowerCase().includes(query) ||
-      author.email.toLowerCase().includes(query)
-    const matchesBook = author.books.some((book) =>
-      book.title.toLowerCase().includes(query)
+      author.email.toLowerCase().includes(query) ||
+      author.books.some((book) => book.title.toLowerCase().includes(query))
     )
-    return matchesAuthor || matchesBook
   })
 
   const filteredReaders = (overview?.readers || []).filter((reader) => {
@@ -200,10 +163,8 @@ function AdminDashboard({ onNovelsChange }) {
     )
   })
 
-  const formatDate = (dateString) => {
-    if (!dateString) return '—'
-    return new Date(dateString).toLocaleDateString()
-  }
+  const formatDate = (dateString) =>
+    dateString ? new Date(dateString).toLocaleDateString() : '—'
 
   return (
     <section className="admin-dashboard">
@@ -219,7 +180,11 @@ function AdminDashboard({ onNovelsChange }) {
 
         <button
           className="admin-refresh-btn"
-          onClick={handleRefresh}
+          onClick={() => {
+            setLoading(true)
+            setMessage('')
+            refreshOverview()
+          }}
           disabled={loading}
         >
           {loading ? 'Refreshing...' : '↻ Refresh Data'}
@@ -257,8 +222,7 @@ function AdminDashboard({ onNovelsChange }) {
           <span className="stat-label">CHAPTERS &amp; SAVES</span>
           <h2>{stats.totalChapters}</h2>
           <p>
-            {stats.publishedChapters} published · {stats.totalBookmarks}{' '}
-            bookmarks
+            {stats.publishedChapters} published · {stats.totalBookmarks} bookmarks
           </p>
         </div>
       </div>
@@ -305,9 +269,9 @@ function AdminDashboard({ onNovelsChange }) {
         />
       </div>
 
-      {loading && !overview ? (
+      {loading && !overview && (
         <p className="loading-message">Loading platform analytics...</p>
-      ) : null}
+      )}
 
       {!loading && activeTab === 'authors' && (
         <div className="admin-panel">
@@ -341,7 +305,6 @@ function AdminDashboard({ onNovelsChange }) {
                       <button
                         type="button"
                         className="admin-action-btn"
-                        disabled={busyKey === `role-${author._id}`}
                         onClick={() => handleChangeUserRole(author, 'reader')}
                       >
                         Make Reader
@@ -351,7 +314,6 @@ function AdminDashboard({ onNovelsChange }) {
                         className={`admin-action-btn ${
                           author.isActive ? 'warn' : 'ok'
                         }`}
-                        disabled={busyKey === `status-${author._id}`}
                         onClick={() => handleToggleUserStatus(author)}
                       >
                         {author.isActive ? 'Suspend' : 'Activate'}
@@ -392,7 +354,6 @@ function AdminDashboard({ onNovelsChange }) {
                             <button
                               type="button"
                               className="admin-action-btn"
-                              disabled={busyKey === `pub-${book._id}`}
                               onClick={() => handleToggleNovelPublication(book)}
                             >
                               {book.publicationStatus === 'Published'
@@ -403,7 +364,6 @@ function AdminDashboard({ onNovelsChange }) {
                             <button
                               type="button"
                               className="delete-btn"
-                              disabled={busyKey === `del-${book._id}`}
                               onClick={() => handleDeleteNovel(book)}
                             >
                               Delete
@@ -458,7 +418,6 @@ function AdminDashboard({ onNovelsChange }) {
                           <button
                             type="button"
                             className="admin-action-btn"
-                            disabled={busyKey === `role-${reader._id}`}
                             onClick={() =>
                               handleChangeUserRole(reader, 'author')
                             }
@@ -470,7 +429,6 @@ function AdminDashboard({ onNovelsChange }) {
                             className={`admin-action-btn ${
                               reader.isActive ? 'warn' : 'ok'
                             }`}
-                            disabled={busyKey === `status-${reader._id}`}
                             onClick={() => handleToggleUserStatus(reader)}
                           >
                             {reader.isActive ? 'Suspend' : 'Activate'}
@@ -530,7 +488,6 @@ function AdminDashboard({ onNovelsChange }) {
                           <button
                             type="button"
                             className="admin-action-btn"
-                            disabled={busyKey === `pub-${novel._id}`}
                             onClick={() => handleToggleNovelPublication(novel)}
                           >
                             {novel.publicationStatus === 'Published'
@@ -540,7 +497,6 @@ function AdminDashboard({ onNovelsChange }) {
                           <button
                             type="button"
                             className="delete-btn"
-                            disabled={busyKey === `del-${novel._id}`}
                             onClick={() => handleDeleteNovel(novel)}
                           >
                             Delete

@@ -7,95 +7,79 @@ const Bookmark = require("../models/Bookmark");
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // GET /api/admin/overview
-// Returns platform metrics, authors with their books, readers/users, and all novels
+// Returns platform counts, authors with their books, readers, and all novels
 const getAdminOverview = async (req, res) => {
     try {
-        const [users, novels, chapterCounts, bookmarkCount] = await Promise.all([
-            User.find()
-                .select("username email role isActive createdAt")
-                .sort({ createdAt: -1 })
-                .lean(),
-            Novel.find()
-                .populate("author", "username email isActive")
-                .sort({ createdAt: -1 })
-                .lean(),
-            Chapter.aggregate([
-                {
-                    $group: {
-                        _id: "$novel",
-                        totalChapters: { $sum: 1 },
-                        publishedChapters: {
-                            $sum: {
-                                $cond: [{ $eq: ["$publicationStatus", "Published"] }, 1, 0],
-                            },
-                        },
-                    },
-                },
-            ]),
-            Bookmark.countDocuments(),
-        ]);
+        const users = await User.find()
+            .select("username email role isActive createdAt")
+            .sort({ createdAt: -1 })
+            .lean();
 
-        const chapterMap = new Map(
-            chapterCounts.map((entry) => [
-                entry._id.toString(),
-                {
-                    totalChapters: entry.totalChapters,
-                    publishedChapters: entry.publishedChapters,
-                },
-            ])
-        );
+        const novels = await Novel.find()
+            .populate("author", "username email isActive")
+            .sort({ createdAt: -1 })
+            .lean();
 
+        const chapters = await Chapter.find()
+            .select("novel publicationStatus")
+            .lean();
+
+        const totalBookmarks = await Bookmark.countDocuments();
+
+        // Count total and published chapters for each novel
+        const chapterCounts = {};
+        let publishedChapters = 0;
+
+        for (const chapter of chapters) {
+            const novelId = chapter.novel.toString();
+            if (!chapterCounts[novelId]) {
+                chapterCounts[novelId] = { total: 0, published: 0 };
+            }
+
+            chapterCounts[novelId].total += 1;
+            if (chapter.publicationStatus === "Published") {
+                chapterCounts[novelId].published += 1;
+                publishedChapters += 1;
+            }
+        }
+
+        // Attach chapter counts to each novel
         const enrichedNovels = novels.map((novel) => {
-            const counts = chapterMap.get(novel._id.toString()) || {
-                totalChapters: 0,
-                publishedChapters: 0,
+            const counts = chapterCounts[novel._id.toString()] || {
+                total: 0,
+                published: 0,
             };
 
             return {
                 ...novel,
-                totalChapters: counts.totalChapters,
-                publishedChapters: counts.publishedChapters,
+                totalChapters: counts.total,
+                publishedChapters: counts.published,
             };
         });
 
-        const novelsByAuthor = new Map();
-        for (const novel of enrichedNovels) {
-            const authorId = novel.author?._id?.toString();
-            if (!authorId) continue;
-
-            if (!novelsByAuthor.has(authorId)) {
-                novelsByAuthor.set(authorId, []);
-            }
-            novelsByAuthor.get(authorId).push(novel);
-        }
-
+        // Separate users by role and attach books to each author
         const authors = users
-            .filter((u) => u.role === "author")
+            .filter((user) => user.role === "author")
             .map((author) => {
-                const books = novelsByAuthor.get(author._id.toString()) || [];
+                const books = enrichedNovels.filter(
+                    (novel) =>
+                        novel.author &&
+                        novel.author._id.toString() === author._id.toString()
+                );
+
                 return {
                     ...author,
                     bookCount: books.length,
                     publishedBookCount: books.filter(
-                        (b) => b.publicationStatus === "Published"
+                        (book) => book.publicationStatus === "Published"
                     ).length,
                     books,
                 };
             });
 
-        const readers = users.filter((u) => u.role === "reader");
-        const admins = users.filter((u) => u.role === "admin");
-
-        const totalChapters = chapterCounts.reduce(
-            (sum, item) => sum + item.totalChapters,
-            0
-        );
-        const publishedChapters = chapterCounts.reduce(
-            (sum, item) => sum + item.publishedChapters,
-            0
-        );
+        const readers = users.filter((user) => user.role === "reader");
         const publishedNovels = enrichedNovels.filter(
-            (n) => n.publicationStatus === "Published"
+            (novel) => novel.publicationStatus === "Published"
         ).length;
 
         res.status(200).json({
@@ -104,13 +88,12 @@ const getAdminOverview = async (req, res) => {
                 activeAuthors: authors.filter((a) => a.isActive).length,
                 totalReaders: readers.length,
                 activeReaders: readers.filter((r) => r.isActive).length,
-                totalAdmins: admins.length,
                 totalNovels: enrichedNovels.length,
                 publishedNovels,
                 draftNovels: enrichedNovels.length - publishedNovels,
-                totalChapters,
+                totalChapters: chapters.length,
                 publishedChapters,
-                totalBookmarks: bookmarkCount,
+                totalBookmarks,
             },
             authors,
             readers,
@@ -118,9 +101,7 @@ const getAdminOverview = async (req, res) => {
         });
     } catch (error) {
         console.error("Admin overview error:", error.message);
-        res.status(500).json({
-            message: "Failed to load admin overview",
-        });
+        res.status(500).json({ message: "Failed to load admin overview" });
     }
 };
 
@@ -152,7 +133,7 @@ const updateUserStatus = async (req, res) => {
 
         if (user.role === "admin") {
             return res.status(403).json({
-                message: "Cannot modify another admin account status",
+                message: "Cannot modify another admin account",
             });
         }
 
@@ -161,13 +142,6 @@ const updateUserStatus = async (req, res) => {
 
         res.status(200).json({
             message: `Account ${isActive ? "activated" : "suspended"} successfully`,
-            user: {
-                _id: user._id,
-                username: user.username,
-                email: user.email,
-                role: user.role,
-                isActive: user.isActive,
-            },
         });
     } catch (error) {
         console.error("Update user status error:", error.message);
@@ -176,7 +150,7 @@ const updateUserStatus = async (req, res) => {
 };
 
 // PATCH /api/admin/users/:userId/role
-// Promote a reader to author or demote an author to reader
+// Change a user's role between reader and author
 const updateUserRole = async (req, res) => {
     try {
         const { userId } = req.params;
@@ -188,7 +162,7 @@ const updateUserRole = async (req, res) => {
 
         if (!["reader", "author"].includes(role)) {
             return res.status(400).json({
-                message: "Role can only be changed between reader and author",
+                message: "Role must be reader or author",
             });
         }
 
@@ -214,13 +188,6 @@ const updateUserRole = async (req, res) => {
 
         res.status(200).json({
             message: `User role updated to ${role}`,
-            user: {
-                _id: user._id,
-                username: user.username,
-                email: user.email,
-                role: user.role,
-                isActive: user.isActive,
-            },
         });
     } catch (error) {
         console.error("Update user role error:", error.message);
@@ -229,7 +196,7 @@ const updateUserRole = async (req, res) => {
 };
 
 // PATCH /api/admin/novels/:novelId/publication-status
-// Publish or unpublish (move to Draft) any novel for moderation
+// Publish or unpublish (Draft) any novel
 const moderateNovelStatus = async (req, res) => {
     try {
         const { novelId } = req.params;
@@ -255,7 +222,6 @@ const moderateNovelStatus = async (req, res) => {
 
         res.status(200).json({
             message: `Novel marked as ${publicationStatus}`,
-            novel,
         });
     } catch (error) {
         console.error("Moderate novel error:", error.message);
@@ -278,11 +244,9 @@ const deleteNovelByAdmin = async (req, res) => {
             return res.status(404).json({ message: "Novel not found" });
         }
 
-        await Promise.all([
-            Chapter.deleteMany({ novel: novelId }),
-            Bookmark.deleteMany({ novel: novelId }),
-            Novel.findByIdAndDelete(novelId),
-        ]);
+        await Chapter.deleteMany({ novel: novelId });
+        await Bookmark.deleteMany({ novel: novelId });
+        await Novel.findByIdAndDelete(novelId);
 
         res.status(200).json({
             message: "Novel and its chapters deleted successfully",

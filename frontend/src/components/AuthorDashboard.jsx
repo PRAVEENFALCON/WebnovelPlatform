@@ -1,5 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import api from '../services/api'
+
+const fetchAuthorData = async () => {
+  const [novelsRes, chaptersRes] = await Promise.all([
+    api.get('/novels/author/my-novels'),
+    api.get('/chapters/author/my-chapters')
+  ])
+
+  const novelsData = novelsRes.data.novels || novelsRes.data.data || []
+  const chaptersData = chaptersRes.data.chapters || chaptersRes.data.data || []
+
+  return {
+    novels: Array.isArray(novelsData) ? novelsData : [],
+    chapters: Array.isArray(chaptersData) ? chaptersData : []
+  }
+}
 
 function AuthorDashboard({ onNovelsChange }) {
   const [novels, setNovels] = useState([])
@@ -30,27 +45,11 @@ function AuthorDashboard({ onNovelsChange }) {
     publicationStatus: 'Draft'
   })
 
-  const fetchDashboardData = useCallback(async () => {
+  const refreshDashboard = async () => {
     try {
-      const [novelsRes, chaptersRes] = await Promise.all([
-        api.get('/novels/author/my-novels'),
-        api.get('/chapters/author/my-chapters')
-      ])
-
-      const novelsResult = novelsRes.data
-      const novelsData =
-        novelsResult.novels ||
-        novelsResult.data ||
-        (Array.isArray(novelsResult) ? novelsResult : [])
-
-      const chaptersResult = chaptersRes.data
-      const chaptersData =
-        chaptersResult.chapters ||
-        chaptersResult.data ||
-        (Array.isArray(chaptersResult) ? chaptersResult : [])
-
-      setNovels(Array.isArray(novelsData) ? novelsData : [])
-      setChapters(Array.isArray(chaptersData) ? chaptersData : [])
+      const data = await fetchAuthorData()
+      setNovels(data.novels)
+      setChapters(data.chapters)
     } catch (error) {
       console.error('Error loading author data:', error)
       setMessage(
@@ -61,51 +60,25 @@ function AuthorDashboard({ onNovelsChange }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }
 
   useEffect(() => {
-    let active = true
-
-    const loadInitial = async () => {
-      try {
-        const [novelsRes, chaptersRes] = await Promise.all([
-          api.get('/novels/author/my-novels'),
-          api.get('/chapters/author/my-chapters')
-        ])
-        if (!active) return
-
-        const novelsResult = novelsRes.data
-        const novelsData =
-          novelsResult.novels ||
-          novelsResult.data ||
-          (Array.isArray(novelsResult) ? novelsResult : [])
-
-        const chaptersResult = chaptersRes.data
-        const chaptersData =
-          chaptersResult.chapters ||
-          chaptersResult.data ||
-          (Array.isArray(chaptersResult) ? chaptersResult : [])
-
-        setNovels(Array.isArray(novelsData) ? novelsData : [])
-        setChapters(Array.isArray(chaptersData) ? chaptersData : [])
-      } catch (error) {
-        if (!active) return
+    fetchAuthorData()
+      .then((data) => {
+        setNovels(data.novels)
+        setChapters(data.chapters)
+      })
+      .catch((error) => {
         console.error('Error loading author data:', error)
         setMessage(
           error.response?.data?.message ||
             'Unable to load your novels. Make sure you are logged in as an author.'
         )
         setIsError(true)
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    loadInitial()
-
-    return () => {
-      active = false
-    }
+      })
+      .finally(() => {
+        setLoading(false)
+      })
   }, [])
 
   const handleChange = (e) => {
@@ -150,7 +123,7 @@ function AuthorDashboard({ onNovelsChange }) {
 
       setIsError(false)
       resetForm()
-      await fetchDashboardData()
+      await refreshDashboard()
       onNovelsChange?.()
     } catch (error) {
       console.error('Error saving novel:', error)
@@ -187,7 +160,7 @@ function AuthorDashboard({ onNovelsChange }) {
       await api.delete(`/novels/${novelId}`)
       setMessage('Novel deleted successfully!')
       setIsError(false)
-      await fetchDashboardData()
+      await refreshDashboard()
       onNovelsChange?.()
     } catch (error) {
       console.error('Error deleting novel:', error)
@@ -268,7 +241,7 @@ function AuthorDashboard({ onNovelsChange }) {
       setIsError(false)
       setShowChapterForm(false)
       setEditingChapterId(null)
-      await fetchDashboardData()
+      await refreshDashboard()
     } catch (error) {
       console.error('Error saving chapter:', error)
       setMessage(
@@ -301,7 +274,7 @@ function AuthorDashboard({ onNovelsChange }) {
       })
       setMessage(`Chapter marked as ${nextStatus}!`)
       setIsError(false)
-      await fetchDashboardData()
+      await refreshDashboard()
     } catch (error) {
       console.error('Error toggling chapter status:', error)
       setMessage(
@@ -321,7 +294,7 @@ function AuthorDashboard({ onNovelsChange }) {
       await api.delete(`/chapters/${chapterId}`)
       setMessage('Chapter deleted successfully!')
       setIsError(false)
-      await fetchDashboardData()
+      await refreshDashboard()
     } catch (error) {
       console.error('Error deleting chapter:', error)
       setMessage(

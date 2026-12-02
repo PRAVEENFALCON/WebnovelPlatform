@@ -300,6 +300,8 @@ button {
   position: relative;
   width: 100%;
   max-width: 430px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: #141b2c;
   border: 1px solid #29334a;
   border-radius: 16px;
@@ -1173,4 +1175,27 @@ button {
   .chapter-form-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Password requirement hints in Sign Up modal */
+.password-rules {
+  list-style: none;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #0b1020;
+  border: 1px solid #252f45;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #9ca7bb;
+}
+
+.password-rules li.met {
+  color: #86efac;
+}
+
+.password-rules li.unmet {
+  color: #fca5a5;
 }

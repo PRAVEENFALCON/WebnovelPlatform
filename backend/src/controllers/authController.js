@@ -1,5 +1,99 @@
 const User = require("../models/User");
 
+// Validate strict email format
+const isValidEmail = (email) => {
+    if (typeof email !== "string") return false;
+
+    const trimmed = email.trim();
+    if (!trimmed || trimmed.length > 254) return false;
+
+    const parts = trimmed.split("@");
+    if (parts.length !== 2) return false;
+
+    const [local, domain] = parts;
+    if (!local || local.length > 64 || !domain || domain.length > 253) {
+        return false;
+    }
+
+    if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) {
+        return false;
+    }
+
+    if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)) {
+        return false;
+    }
+
+    if (domain.startsWith(".") || domain.endsWith(".") || domain.includes("..")) {
+        return false;
+    }
+
+    const domainLabels = domain.split(".");
+    if (domainLabels.length < 2) return false;
+
+    const tld = domainLabels[domainLabels.length - 1];
+    if (!/^[A-Za-z]{2,}$/.test(tld)) return false;
+
+    return domainLabels.every(
+        (label) =>
+            label.length > 0 &&
+            label.length <= 63 &&
+            /^[A-Za-z0-9-]+$/.test(label) &&
+            !label.startsWith("-") &&
+            !label.endsWith("-")
+    );
+};
+
+// Enforce password policy and return an error message or null if valid
+const validatePassword = (password, username, email) => {
+    if (typeof password !== "string") {
+        return "Password must be text";
+    }
+
+    if (password !== password.trim()) {
+        return "Password cannot have leading or trailing spaces";
+    }
+
+    if (password.length < 8) {
+        return "Password must be at least 8 characters long";
+    }
+
+    if (password.length > 64) {
+        return "Password cannot exceed 64 characters";
+    }
+
+    if (!/[A-Z]/.test(password)) {
+        return "Password must include at least 1 uppercase letter (A-Z)";
+    }
+
+    if (!/[a-z]/.test(password)) {
+        return "Password must include at least 1 lowercase letter (a-z)";
+    }
+
+    if (!/[0-9]/.test(password)) {
+        return "Password must include at least 1 number (0-9)";
+    }
+
+    if (!/[^A-Za-z0-9\s]/.test(password)) {
+        return "Password must include at least 1 special character (e.g., !@#$%^&*)";
+    }
+
+    const lowerPassword = password.toLowerCase();
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanEmail = email.trim().toLowerCase();
+    const emailLocal = cleanEmail.split("@")[0] || "";
+
+    if (
+        lowerPassword === cleanUsername ||
+        lowerPassword === cleanEmail ||
+        (cleanUsername.length >= 3 && lowerPassword.includes(cleanUsername)) ||
+        (emailLocal.length >= 3 && lowerPassword.includes(emailLocal))
+    ) {
+        return "Password cannot match or contain your username or email";
+    }
+
+    return null;
+};
+
 // REGISTER USER
 
 const registerUser = async (req, res) => {
@@ -7,7 +101,14 @@ const registerUser = async (req, res) => {
         const { username, email, password, role } = req.body;
 
         // Validate required fields
-        if (!username || !email || !password) {
+        if (
+            typeof username !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !username.trim() ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 message: "Username, email, and password are required",
             });
@@ -36,18 +137,17 @@ const registerUser = async (req, res) => {
         }
 
         // Validate email format
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-        if (!emailRegex.test(email)) {
+        if (!isValidEmail(email)) {
             return res.status(400).json({
                 message: "Please provide a valid email address",
             });
         }
 
-        // Validate password
-        if (password.length < 8) {
+        // Validate password policy
+        const passwordError = validatePassword(password, username, email);
+        if (passwordError) {
             return res.status(400).json({
-                message: "Password must be at least 8 characters long",
+                message: passwordError,
             });
         }
 
@@ -103,9 +203,20 @@ const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        if (!email || !password) {
+        if (
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 message: "Email and password are required",
+            });
+        }
+
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                message: "Please provide a valid email address",
             });
         }
 
