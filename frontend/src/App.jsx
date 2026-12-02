@@ -1,11 +1,12 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import api from './services/api'
 import Auth from './components/Auth'
 import NovelDetails from './components/NovelDetails'
 import ChapterReader from './components/ChapterReader'
 import AuthorDashboard from './components/AuthorDashboard'
+import AdminDashboard from './components/AdminDashboard'
 
 function App() {
   const [novels, setNovels] = useState([])
@@ -18,30 +19,31 @@ function App() {
 
   const [selectedNovelId, setSelectedNovelId] = useState(null)
   const [selectedChapterId, setSelectedChapterId] = useState(null)
-  const [showDashboard, setShowDashboard] = useState(false)
+  const [dashboardView, setDashboardView] = useState(null)
+
+  const fetchNovels = useCallback(async () => {
+    try {
+      const response = await api.get('/novels')
+      const result = response.data
+
+      const novelsData =
+        result.novels ||
+        result.data ||
+        (Array.isArray(result) ? result : [])
+
+      setNovels(Array.isArray(novelsData) ? novelsData : [])
+      setError('')
+    } catch (err) {
+      console.error('Error fetching novels:', err)
+      setError('Unable to load novels. Please make sure the backend is running.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    const fetchNovels = async () => {
-      try {
-        const response = await api.get('/novels')
-        const result = response.data
-
-        const novelsData =
-          result.novels ||
-          result.data ||
-          (Array.isArray(result) ? result : [])
-
-        setNovels(Array.isArray(novelsData) ? novelsData : [])
-      } catch (error) {
-        console.error('Error fetching novels:', error)
-        setError('Unable to load novels. Please make sure the backend is running.')
-      } finally {
-        setLoading(false)
-      }
-    }
-
     fetchNovels()
-  }, [])
+  }, [fetchNovels])
 
   useEffect(() => {
     const checkLogin = async () => {
@@ -73,14 +75,14 @@ function App() {
       console.error('Logout error:', error)
     } finally {
       setUser(null)
-      setShowDashboard(false)
+      setDashboardView(null)
     }
   }
 
   const goHome = () => {
     setSelectedNovelId(null)
     setSelectedChapterId(null)
-    setShowDashboard(false)
+    setDashboardView(null)
   }
 
   const openNovel = (novelId) => {
@@ -110,7 +112,6 @@ function App() {
             onClick={(e) => {
               e.preventDefault()
               goHome()
-              setShowDashboard(false)
             }}
           >
             Home
@@ -121,7 +122,6 @@ function App() {
             onClick={(e) => {
               e.preventDefault()
               goHome()
-              setShowDashboard(false)
             }}
           >
             Browse Novels
@@ -134,10 +134,25 @@ function App() {
                 e.preventDefault()
                 setSelectedNovelId(null)
                 setSelectedChapterId(null)
-                setShowDashboard(true)
+                setDashboardView('author')
               }}
             >
               Author Dashboard
+            </a>
+          )}
+
+          {user && user.role === 'admin' && (
+            <a
+              href="#"
+              className="admin-nav-link"
+              onClick={(e) => {
+                e.preventDefault()
+                setSelectedNovelId(null)
+                setSelectedChapterId(null)
+                setDashboardView('admin')
+              }}
+            >
+              Admin Dashboard
             </a>
           )}
         </div>
@@ -147,6 +162,9 @@ function App() {
             <>
               <span className="welcome-user">
                 Hi, {user.username || user.name || 'Reader'}
+                {user.role === 'admin' && (
+                  <span className="nav-role-badge admin">ADMIN</span>
+                )}
               </span>
 
               <button className="login-btn" onClick={handleLogout}>
@@ -168,7 +186,9 @@ function App() {
       </nav>
 
       <main>
-        {showDashboard ? (
+        {dashboardView === 'admin' && user?.role === 'admin' ? (
+          <AdminDashboard onNovelsChange={fetchNovels} />
+        ) : dashboardView === 'author' ? (
           <AuthorDashboard />
         ) : selectedChapterId ? (
           <ChapterReader

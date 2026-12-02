@@ -13,6 +13,7 @@ const authRoutes = require("./routes/authRoutes");
 const novelRoutes = require("./routes/novelRoutes");
 const chapterRoutes = require("./routes/chapterRoutes");
 const bookmarkRoutes = require("./routes/bookmarkRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
@@ -121,6 +122,9 @@ app.use("/api/chapters", chapterRoutes);
 
 // Bookmark routes
 app.use("/api/bookmarks", bookmarkRoutes);
+
+// Admin routes
+app.use("/api/admin", adminRoutes);
 
 // 404 handler
 app.use((req, res) => {
