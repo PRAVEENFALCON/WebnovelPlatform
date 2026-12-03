@@ -9,6 +9,9 @@ const authorizeRoles = (...allowedRoles) => {
 
         // Check user role
         if (!allowedRoles.includes(req.user.role)) {
+            console.warn(
+                `RBAC_BLOCKED userId=${req.user._id} role=${req.user.role} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You do not have permission to access this resource",
             });

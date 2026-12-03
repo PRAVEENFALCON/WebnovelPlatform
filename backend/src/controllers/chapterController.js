@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Chapter = require("../models/Chapter");
 const Novel = require("../models/Novel");
+const { sanitizeText } = require("../utils/security");
 
 // Helper function to validate MongoDB IDs
 const isValidObjectId = (id) => {
@@ -41,29 +42,24 @@ const createChapter = async (req, res) => {
             });
         }
 
-        // Validate title
-        if (
-            !title ||
-            typeof title !== "string" ||
-            !title.trim()
-        ) {
+        // Validate and sanitize title
+        const cleanTitle = typeof title === "string" ? sanitizeText(title) : "";
+        if (!cleanTitle) {
             return res.status(400).json({
                 message: "Chapter title is required"
             });
         }
 
-        if (title.trim().length > 200) {
+        if (cleanTitle.length > 200) {
             return res.status(400).json({
                 message: "Chapter title cannot exceed 200 characters"
             });
         }
 
-        // Validate chapter content
-        if (
-            !content ||
-            typeof content !== "string" ||
-            !content.trim()
-        ) {
+        // Validate and sanitize chapter content
+        const cleanContent =
+            typeof content === "string" ? sanitizeText(content) : "";
+        if (!cleanContent) {
             return res.status(400).json({
                 message: "Chapter content is required"
             });
@@ -93,6 +89,9 @@ const createChapter = async (req, res) => {
             novel.author.toString() !== req.user._id.toString() &&
             req.user.role !== "admin"
         ) {
+            console.warn(
+                `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You are not authorized to add chapters to this novel"
             });
@@ -103,8 +102,8 @@ const createChapter = async (req, res) => {
             novel: novel._id,
             author: novel.author,
             chapterNumber: Number(chapterNumber),
-            title: title.trim(),
-            content: content,
+            title: cleanTitle,
+            content: cleanContent,
             publicationStatus: publicationStatus || "Draft"
         });
 
@@ -296,6 +295,9 @@ const updateChapter = async (req, res) => {
             chapter.author.toString() !== req.user._id.toString() &&
             req.user.role !== "admin"
         ) {
+            console.warn(
+                `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} chapterId=${chapter._id} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You are not authorized to modify this chapter"
             });
@@ -323,31 +325,28 @@ const updateChapter = async (req, res) => {
 
         // Update title
         if (title !== undefined) {
-            if (
-                typeof title !== "string" ||
-                !title.trim() ||
-                title.trim().length > 200
-            ) {
+            const cleanTitle =
+                typeof title === "string" ? sanitizeText(title) : "";
+            if (!cleanTitle || cleanTitle.length > 200) {
                 return res.status(400).json({
                     message: "Invalid chapter title"
                 });
             }
 
-            chapter.title = title.trim();
+            chapter.title = cleanTitle;
         }
 
         // Update content
         if (content !== undefined) {
-            if (
-                typeof content !== "string" ||
-                !content.trim()
-            ) {
+            const cleanContent =
+                typeof content === "string" ? sanitizeText(content) : "";
+            if (!cleanContent) {
                 return res.status(400).json({
                     message: "Chapter content cannot be empty"
                 });
             }
 
-            chapter.content = content;
+            chapter.content = cleanContent;
         }
 
         // Update publication status
@@ -417,6 +416,9 @@ const deleteChapter = async (req, res) => {
             chapter.author.toString() !== req.user._id.toString() &&
             req.user.role !== "admin"
         ) {
+            console.warn(
+                `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} chapterId=${chapter._id} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You are not authorized to delete this chapter"
             });

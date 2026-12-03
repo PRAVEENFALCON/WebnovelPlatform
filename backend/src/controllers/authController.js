@@ -1,4 +1,6 @@
 const User = require("../models/User");
+const { sanitizeText } = require("../utils/security");
+const { ensureSessionCsrfToken } = require("../middleware/csrfMiddleware");
 
 // Validate strict email format
 const isValidEmail = (email) => {
@@ -129,10 +131,17 @@ const registerUser = async (req, res) => {
             });
         }
 
-        // Validate username
-        if (username.trim().length < 3 || username.trim().length > 30) {
+        // Sanitize and validate username
+        const cleanUsername = sanitizeText(username);
+        if (cleanUsername.length < 3 || cleanUsername.length > 30) {
             return res.status(400).json({
                 message: "Username must be between 3 and 30 characters",
+            });
+        }
+
+        if (!/^[A-Za-z0-9 _.-]+$/.test(cleanUsername)) {
+            return res.status(400).json({
+                message: "Username can only contain letters, numbers, spaces, dots, underscores, and hyphens",
             });
         }
 
@@ -164,7 +173,7 @@ const registerUser = async (req, res) => {
 
         // Create user
         const user = await User.create({
-            username: username.trim(),
+            username: cleanUsername,
             email: email.toLowerCase().trim(),
             password,
 
@@ -239,13 +248,42 @@ const loginUser = async (req, res) => {
             });
         }
 
+        // Check temporary brute-force lockout (15 minutes after 5 failed attempts)
+        if (user.lockUntil && user.lockUntil > Date.now()) {
+            return res.status(429).json({
+                message: "Account temporarily locked due to failed login attempts. Try again in 15 minutes.",
+            });
+        }
+
         // Verify password
         const isPasswordValid = await user.comparePassword(password);
 
         if (!isPasswordValid) {
+            user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+
+            if (user.failedLoginAttempts >= 5) {
+                user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
+                user.failedLoginAttempts = 0;
+                await user.save();
+                console.warn(`LOGIN_LOCKED userId=${user._id} ip=${req.ip}`);
+
+                return res.status(429).json({
+                    message: "Too many failed login attempts. Account locked for 15 minutes.",
+                });
+            }
+
+            await user.save();
+
             return res.status(401).json({
                 message: "Invalid email or password",
             });
+        }
+
+        // Reset failed login counter on successful authentication
+        if (user.failedLoginAttempts > 0 || user.lockUntil) {
+            user.failedLoginAttempts = 0;
+            user.lockUntil = null;
+            await user.save();
         }
 
         // Regenerate session to help prevent session fixation
@@ -259,6 +297,7 @@ const loginUser = async (req, res) => {
             }
 
             req.session.userId = user._id.toString();
+            const csrfToken = ensureSessionCsrfToken(req);
 
             req.session.save((saveError) => {
                 if (saveError) {
@@ -271,6 +310,7 @@ const loginUser = async (req, res) => {
 
                 res.status(200).json({
                     message: "Login successful",
+                    csrfToken,
                     user: {
                         id: user._id,
                         username: user.username,
@@ -302,7 +342,7 @@ const logoutUser = (req, res) => {
         res.clearCookie("webnovel.sid", {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
-            sameSite: "lax",
+            sameSite: "strict",
         });
 
         res.status(200).json({

@@ -8,12 +8,19 @@ const {
 } = require("../controllers/authController");
 
 const protect = require("../middleware/authMiddleware");
-const { loginLimiter } = require("../middleware/rateLimitMiddleware");
+const { getCsrfToken } = require("../middleware/csrfMiddleware");
+const {
+    loginLimiter,
+    registerLimiter,
+} = require("../middleware/rateLimitMiddleware");
 
 const router = express.Router();
 
+// CSRF token
+router.get("/csrf-token", getCsrfToken);
+
 // Registration
-router.post("/register", registerUser);
+router.post("/register", registerLimiter, registerUser);
 
 // Login
 router.post("/login", loginLimiter, loginUser);

@@ -1,4 +1,11 @@
 const Novel = require("../models/Novel");
+const Chapter = require("../models/Chapter");
+const Bookmark = require("../models/Bookmark");
+const {
+    escapeRegex,
+    sanitizeText,
+    isValidHttpUrl,
+} = require("../utils/security");
 
 // CREATE NOVEL
 const createNovel = async (req, res) => {
@@ -13,23 +20,39 @@ const createNovel = async (req, res) => {
         } = req.body;
 
         // Required field validation
-        if (!title || !description) {
+        if (typeof title !== "string" || typeof description !== "string") {
+            return res.status(400).json({
+                message: "Title and description are required",
+            });
+        }
+
+        const cleanTitle = sanitizeText(title);
+        const cleanDescription = sanitizeText(description);
+
+        if (!cleanTitle || !cleanDescription) {
             return res.status(400).json({
                 message: "Title and description are required",
             });
         }
 
         // Validate title
-        if (title.trim().length > 150) {
+        if (cleanTitle.length > 150) {
             return res.status(400).json({
                 message: "Title cannot exceed 150 characters",
             });
         }
 
         // Validate description
-        if (description.trim().length > 5000) {
+        if (cleanDescription.length > 5000) {
             return res.status(400).json({
                 message: "Description cannot exceed 5000 characters",
+            });
+        }
+
+        // Validate coverImage URL
+        if (coverImage !== undefined && !isValidHttpUrl(coverImage)) {
+            return res.status(400).json({
+                message: "Cover image must be a valid http or https URL",
             });
         }
 
@@ -39,6 +62,13 @@ const createNovel = async (req, res) => {
                 message: "Genres must be an array",
             });
         }
+
+        const cleanGenres = Array.isArray(genres)
+            ? genres
+                  .filter((item) => typeof item === "string")
+                  .map((item) => sanitizeText(item).slice(0, 40))
+                  .filter(Boolean)
+            : [];
 
         const allowedNovelStatuses = [
             "Ongoing",
@@ -71,10 +101,10 @@ const createNovel = async (req, res) => {
 
         // Create novel
         const novel = await Novel.create({
-            title: title.trim(),
-            description: description.trim(),
-            coverImage: coverImage || "",
-            genres: genres || [],
+            title: cleanTitle,
+            description: cleanDescription,
+            coverImage: typeof coverImage === "string" ? coverImage.trim() : "",
+            genres: cleanGenres,
             novelStatus: novelStatus || "Ongoing",
             publicationStatus: publicationStatus || "Draft",
             author: req.user._id,
@@ -104,17 +134,34 @@ const getPublishedNovels = async (req, res) => {
             publicationStatus: "Published",
         };
 
-        // Search by title
-        if (search && search.trim()) {
-            filter.title = {
-                $regex: search.trim(),
-                $options: "i",
-            };
+        // Search by title (escaped regex prevents ReDoS/invalid regex)
+        if (search !== undefined) {
+            if (typeof search !== "string") {
+                return res.status(400).json({
+                    message: "Invalid search query",
+                });
+            }
+
+            const cleanSearch = search.trim().slice(0, 100);
+            if (cleanSearch) {
+                filter.title = {
+                    $regex: escapeRegex(cleanSearch),
+                    $options: "i",
+                };
+            }
         }
 
         // Filter by genre
-        if (genre) {
-            filter.genres = genre;
+        if (genre !== undefined) {
+            if (typeof genre !== "string") {
+                return res.status(400).json({
+                    message: "Invalid genre filter",
+                });
+            }
+
+            if (genre.trim()) {
+                filter.genres = genre.trim();
+            }
         }
 
         // Filter by novel status
@@ -236,44 +283,42 @@ const updateNovel = async (req, res) => {
         const isAdmin = req.user.role === "admin";
 
         if (!isOwner && !isAdmin) {
+            console.warn(
+                `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You are not authorized to modify this novel",
             });
         }
 
-        // Validate provided values
+        // Validate and sanitize provided values
         if (title !== undefined) {
-            if (
-                typeof title !== "string" ||
-                title.trim().length === 0 ||
-                title.trim().length > 150
-            ) {
+            const cleanTitle = typeof title === "string" ? sanitizeText(title) : "";
+            if (!cleanTitle || cleanTitle.length > 150) {
                 return res.status(400).json({
                     message: "Invalid title",
                 });
             }
 
-            novel.title = title.trim();
+            novel.title = cleanTitle;
         }
 
         if (description !== undefined) {
-            if (
-                typeof description !== "string" ||
-                description.trim().length === 0 ||
-                description.length > 5000
-            ) {
+            const cleanDescription =
+                typeof description === "string" ? sanitizeText(description) : "";
+            if (!cleanDescription || cleanDescription.length > 5000) {
                 return res.status(400).json({
                     message: "Invalid description",
                 });
             }
 
-            novel.description = description.trim();
+            novel.description = cleanDescription;
         }
 
         if (coverImage !== undefined) {
-            if (typeof coverImage !== "string") {
+            if (!isValidHttpUrl(coverImage)) {
                 return res.status(400).json({
-                    message: "Invalid cover image",
+                    message: "Cover image must be a valid http or https URL",
                 });
             }
 
@@ -287,7 +332,10 @@ const updateNovel = async (req, res) => {
                 });
             }
 
-            novel.genres = genres;
+            novel.genres = genres
+                .filter((item) => typeof item === "string")
+                .map((item) => sanitizeText(item).slice(0, 40))
+                .filter(Boolean);
         }
 
         if (novelStatus !== undefined) {
@@ -353,11 +401,16 @@ const deleteNovel = async (req, res) => {
         const isAdmin = req.user.role === "admin";
 
         if (!isOwner && !isAdmin) {
+            console.warn(
+                `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
+            );
             return res.status(403).json({
                 message: "You are not authorized to delete this novel",
             });
         }
 
+        await Chapter.deleteMany({ novel: req.params.id });
+        await Bookmark.deleteMany({ novel: req.params.id });
         await Novel.findByIdAndDelete(req.params.id);
 
         res.status(200).json({
