@@ -20,15 +20,15 @@ Publishing platforms handle user credentials, session state, role-gated author c
 
 | Feature / Capability | Reader | Author | Admin |
 |---|:---:|:---:|:---:|
-| Register account (choose `reader` or `author`; `admin` blocked) | ✅ | ✅ | — |
-| Login / Logout with brute-force lockout & CSRF protection | ✅ | ✅ | ✅ |
-| Browse published novels & read published chapters | ✅ | ✅ | ✅ |
-| Bookmark / unbookmark published novels (API) | ✅ | ✅ | ✅ |
-| Create, edit, publish/draft, and delete own novels | — | ✅ | ✅ |
-| Add, edit, publish/draft, and delete chapters in own novels | — | ✅ | ✅ |
-| View platform stats (authors, books, readers, chapters) | — | — | ✅ |
-| Suspend / activate accounts & change `reader` / `author` roles | — | — | ✅ |
-| Publish / unpublish or delete any novel for moderation | — | — | ✅ |
+| Register account (choose `reader` or `author`; `admin` blocked) | Yes | Yes | — |
+| Login / Logout with brute-force lockout & CSRF protection | Yes | Yes | Yes |
+| Browse published novels & read published chapters | Yes | Yes | Yes |
+| Bookmark / unbookmark published novels (API) | Yes | Yes | Yes |
+| Create, edit, publish/draft, and delete own novels | — | Yes | Yes |
+| Add, edit, publish/draft, and delete chapters in own novels | — | Yes | Yes |
+| View platform stats (authors, books, readers, chapters) | — | — | Yes |
+| Suspend / activate accounts & change `reader` / `author` roles | — | — | Yes |
+| Publish / unpublish or delete any novel for moderation | — | — | Yes |
 
 ---
 
