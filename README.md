@@ -183,7 +183,7 @@ npm audit
 
 ## 8. References
 
-1. OWASP Foundation, *"OWASP Top Ten 2021,"* https://owasp.org/Top10/
+1. OWASP Foundation, *"OWASP Top Ten 2025,"* https://owasp.org/Top10/
 2. OWASP Foundation, *"OWASP Cheat Sheet Series,"* https://cheatsheetseries.owasp.org/
 3. NIST, *"Digital Identity Guidelines (SP 800-63B),"* https://pages.nist.gov/800-63-3/sp800-63b.html
 4. Express.js Documentation (v5), https://expressjs.com/
