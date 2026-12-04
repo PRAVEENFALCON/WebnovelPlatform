@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { logAuditEvent } = require("../utils/auditLogger");
 
 // Generate and store a CSRF token in the user's session
 const ensureSessionCsrfToken = (req) => {
@@ -38,6 +39,12 @@ const verifyCsrfToken = (req, res, next) => {
         typeof headerToken !== "string" ||
         sessionToken.length !== headerToken.length
     ) {
+        logAuditEvent({
+            action: "CSRF_BLOCKED",
+            userId: req.session?.userId || null,
+            ipAddress: req.ip,
+            details: `${req.method} ${req.originalUrl}`,
+        });
         return res.status(400).json({
             message: "Invalid or missing CSRF token",
         });
@@ -49,6 +56,12 @@ const verifyCsrfToken = (req, res, next) => {
     );
 
     if (!valid) {
+        logAuditEvent({
+            action: "CSRF_BLOCKED",
+            userId: req.session?.userId || null,
+            ipAddress: req.ip,
+            details: `${req.method} ${req.originalUrl}`,
+        });
         return res.status(400).json({
             message: "Invalid or missing CSRF token",
         });

@@ -27,8 +27,9 @@ Publishing platforms handle user credentials, session state, role-gated author c
 | Create, edit, publish/draft, and delete own novels | — | ✅ | ✅ |
 | Add, edit, publish/draft, and delete chapters in own novels | — | ✅ | ✅ |
 | View platform stats (authors, books, readers, chapters) | — | — | ✅ |
-| Suspend / activate accounts & change `reader` / `author` roles | — | — | ✅ |
+| Suspend / activate, unlock locked accounts & change `reader` / `author` roles | — | — | ✅ |
 | Publish / unpublish or delete any novel for moderation | — | — | ✅ |
+| Inspect & filter persistent Security Audit Trail (`auditlogs`) | — | — | ✅ |
 
 ---
 
@@ -38,12 +39,13 @@ Publishing platforms handle user credentials, session state, role-gated author c
 WebnovelPlatform/
 ├── backend/
 │   ├── .gitignore
+│   ├── eslint.config.mjs
 │   ├── package.json
 │   └── src/
 │       ├── config/
 │       │   └── db.js                   # MongoDB connection setup
 │       ├── controllers/
-│       │   ├── adminController.js      # Platform overview, user & novel moderation
+│       │   ├── adminController.js      # Platform overview, user unlock/moderation, audit logs
 │       │   ├── authController.js       # Registration, login, lockout, logout, /me
 │       │   ├── bookmarkController.js   # User bookmark CRUD
 │       │   ├── chapterController.js    # Chapter CRUD & anti-IDOR ownership checks
@@ -55,6 +57,7 @@ WebnovelPlatform/
 │       │   ├── roleMiddleware.js       # RBAC guard + RBAC_BLOCKED logging
 │       │   └── sanitizeMiddleware.js   # Blocks NoSQL operators ($ / .) in body & query
 │       ├── models/
+│       │   ├── AuditLog.js             # Persistent security & admin audit event schema
 │       │   ├── Bookmark.js             # User-novel unique bookmark schema
 │       │   ├── Chapter.js              # Chapter schema with novel/number unique index
 │       │   ├── Novel.js                # Novel schema with status & genre indexes
@@ -66,6 +69,7 @@ WebnovelPlatform/
 │       │   ├── chapterRoutes.js
 │       │   └── novelRoutes.js
 │       ├── utils/
+│       │   ├── auditLogger.js          # Persists security & moderation events to MongoDB
 │       │   └── security.js             # escapeRegex, sanitizeText, URL & operator checks
 │       └── server.js                   # Express app, Helmet CSP, CORS, sessions, routes
 ├── frontend/
@@ -75,7 +79,7 @@ WebnovelPlatform/
 │   ├── vite.config.js
 │   └── src/
 │       ├── components/
-│       │   ├── AdminDashboard.jsx      # Admin Control Center (Authors & Books, Readers, Novels)
+│       │   ├── AdminDashboard.jsx      # Admin Control Center (Authors, Readers, Novels, Audit Trail)
 │       │   ├── Auth.jsx                # Login / Sign Up modal with role choice & password hints
 │       │   ├── AuthorDashboard.jsx     # Novel CRUD & Chapter Manager
 │       │   ├── ChapterReader.jsx       # Chapter reading view
@@ -155,16 +159,25 @@ WebnovelPlatform/
 5. **Password Hashing & Credential Protection:** Plaintext passwords are never stored. In `backend/src/models/User.js`, a Mongoose `pre("save")` hook hashes passwords with `bcrypt` (`12` salt rounds) before persisting to MongoDB, `password` is marked `select: false` so queries exclude hashes by default, `comparePassword()` verifies credentials via `bcrypt.compare()`, and failed logins return a generic `"Invalid email or password"` response to prevent user enumeration.
 6. **Strict RBAC & Anti-IDOR:** `protect` (`authMiddleware.js`) and `authorizeRoles(...)` (`roleMiddleware.js`) guard protected and admin routes; novel and chapter endpoints verify resource ownership before allowing modifications or deletions, returning `403 Forbidden` and logging `IDOR_ATTEMPT_BLOCKED` otherwise.
 7. **Hardened Sessions & Security Headers:** Sessions are stored in MongoDB (`connect-mongo`), regenerated on login (`req.session.regenerate()`), and destroyed on logout (`req.session.destroy()` + `res.clearCookie()`), with `HttpOnly`, `SameSite=Strict`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
+8. **Persistent Audit Trail & Account Unlock:** `backend/src/utils/auditLogger.js` records authentication (`REGISTER`, `LOGIN_SUCCESS`, `LOGIN_FAILED`, `LOGIN_LOCKED`, `LOGOUT`), blocked attacks (`CSRF_BLOCKED`, `NOSQL_INJECTION_BLOCKED`, `RBAC_BLOCKED`, `IDOR_ATTEMPT_BLOCKED`), and admin moderation actions into the `auditlogs` MongoDB collection (`backend/src/models/AuditLog.js`). Admins can filter and search events in the **Audit Trail** tab and unlock brute-force-locked accounts via `PATCH /api/admin/users/:userId/unlock`.
 
 ---
 
 ## 7. Static Analysis & Build Verification
+
+### Backend Static Security Linting (`ESLint` + `eslint-plugin-security`)
+```bash
+cd backend
+npm run lint
+```
+**Latest Verified Result:** **0 errors, 0 warnings** across `backend/src/` (checks for object-injection sinks, unsafe regexes, timing-attack patterns, and unused/unsafe JS constructs).
 
 ### Frontend Static Linting (`ESLint`)
 ```bash
 cd frontend
 npm run lint
 ```
+**Latest Verified Result:** **0 errors, 0 warnings**.
 
 ### Frontend Production Build (`Vite`)
 ```bash
@@ -172,11 +185,10 @@ cd frontend
 npm run build
 ```
 
-### Backend Syntax & Dependency Security Checks
+### Dependency Security Checks
 ```bash
-cd backend
-node -c src/server.js
-npm audit
+cd backend && npm audit
+cd frontend && npm audit
 ```
 
 ---

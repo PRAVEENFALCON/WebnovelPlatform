@@ -4,7 +4,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "lint": "eslint src"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,10 @@
     "mongoose": "^8.24.11"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.15.0",
     "nodemon": "^3.1.14"
   }
 }

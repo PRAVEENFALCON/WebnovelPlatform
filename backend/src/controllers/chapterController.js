@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Chapter = require("../models/Chapter");
 const Novel = require("../models/Novel");
 const { sanitizeText } = require("../utils/security");
+const { logAuditEvent } = require("../utils/auditLogger");
 
 // Helper function to validate MongoDB IDs
 const isValidObjectId = (id) => {
@@ -92,6 +93,13 @@ const createChapter = async (req, res) => {
             console.warn(
                 `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
             );
+            logAuditEvent({
+                action: "IDOR_ATTEMPT_BLOCKED",
+                userId: req.user._id,
+                actorEmail: req.user.email,
+                ipAddress: req.ip,
+                details: `Blocked chapter create on novel ${novel._id}`,
+            });
             return res.status(403).json({
                 message: "You are not authorized to add chapters to this novel"
             });
@@ -298,6 +306,13 @@ const updateChapter = async (req, res) => {
             console.warn(
                 `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} chapterId=${chapter._id} method=${req.method} path=${req.originalUrl}`
             );
+            logAuditEvent({
+                action: "IDOR_ATTEMPT_BLOCKED",
+                userId: req.user._id,
+                actorEmail: req.user.email,
+                ipAddress: req.ip,
+                details: `Blocked update on chapter ${chapter._id}`,
+            });
             return res.status(403).json({
                 message: "You are not authorized to modify this chapter"
             });
@@ -419,6 +434,13 @@ const deleteChapter = async (req, res) => {
             console.warn(
                 `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} chapterId=${chapter._id} method=${req.method} path=${req.originalUrl}`
             );
+            logAuditEvent({
+                action: "IDOR_ATTEMPT_BLOCKED",
+                userId: req.user._id,
+                actorEmail: req.user.email,
+                ipAddress: req.ip,
+                details: `Blocked delete on chapter ${chapter._id}`,
+            });
             return res.status(403).json({
                 message: "You are not authorized to delete this chapter"
             });

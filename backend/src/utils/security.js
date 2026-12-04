@@ -30,11 +30,11 @@ const hasUnsafeMongoKeys = (value) => {
     }
 
     if (value && typeof value === "object") {
-        for (const key of Object.keys(value)) {
+        for (const [key, nestedValue] of Object.entries(value)) {
             if (key.startsWith("$") || key.includes(".")) {
                 return true;
             }
-            if (hasUnsafeMongoKeys(value[key])) {
+            if (hasUnsafeMongoKeys(nestedValue)) {
                 return true;
             }
         }

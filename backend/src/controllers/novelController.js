@@ -1,6 +1,7 @@
 const Novel = require("../models/Novel");
 const Chapter = require("../models/Chapter");
 const Bookmark = require("../models/Bookmark");
+const { logAuditEvent } = require("../utils/auditLogger");
 const {
     escapeRegex,
     sanitizeText,
@@ -286,6 +287,13 @@ const updateNovel = async (req, res) => {
             console.warn(
                 `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
             );
+            logAuditEvent({
+                action: "IDOR_ATTEMPT_BLOCKED",
+                userId: req.user._id,
+                actorEmail: req.user.email,
+                ipAddress: req.ip,
+                details: `Blocked update on novel ${novel._id}`,
+            });
             return res.status(403).json({
                 message: "You are not authorized to modify this novel",
             });
@@ -404,6 +412,13 @@ const deleteNovel = async (req, res) => {
             console.warn(
                 `IDOR_ATTEMPT_BLOCKED userId=${req.user._id} novelId=${novel._id} method=${req.method} path=${req.originalUrl}`
             );
+            logAuditEvent({
+                action: "IDOR_ATTEMPT_BLOCKED",
+                userId: req.user._id,
+                actorEmail: req.user.email,
+                ipAddress: req.ip,
+                details: `Blocked delete on novel ${novel._id}`,
+            });
             return res.status(403).json({
                 message: "You are not authorized to delete this novel",
             });

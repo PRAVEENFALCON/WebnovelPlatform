@@ -3,15 +3,17 @@ const User = require("../models/User");
 const Novel = require("../models/Novel");
 const Chapter = require("../models/Chapter");
 const Bookmark = require("../models/Bookmark");
+const AuditLog = require("../models/AuditLog");
+const { logAuditEvent } = require("../utils/auditLogger");
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 // GET /api/admin/overview
-// Returns platform counts, authors with their books, readers, and all novels
+// Returns platform counts, authors with their books, readers, all novels, and audit logs
 const getAdminOverview = async (req, res) => {
     try {
         const users = await User.find()
-            .select("username email role isActive createdAt")
+            .select("username email role isActive lockUntil createdAt")
             .sort({ createdAt: -1 })
             .lean();
 
@@ -26,26 +28,34 @@ const getAdminOverview = async (req, res) => {
 
         const totalBookmarks = await Bookmark.countDocuments();
 
+        const auditLogs = await AuditLog.find()
+            .sort({ createdAt: -1 })
+            .limit(100)
+            .lean();
+
         // Count total and published chapters for each novel
-        const chapterCounts = {};
+        const chapterCounts = new Map();
         let publishedChapters = 0;
 
         for (const chapter of chapters) {
             const novelId = chapter.novel.toString();
-            if (!chapterCounts[novelId]) {
-                chapterCounts[novelId] = { total: 0, published: 0 };
-            }
+            const entry = chapterCounts.get(novelId) || {
+                total: 0,
+                published: 0,
+            };
 
-            chapterCounts[novelId].total += 1;
+            entry.total += 1;
             if (chapter.publicationStatus === "Published") {
-                chapterCounts[novelId].published += 1;
+                entry.published += 1;
                 publishedChapters += 1;
             }
+
+            chapterCounts.set(novelId, entry);
         }
 
         // Attach chapter counts to each novel
         const enrichedNovels = novels.map((novel) => {
-            const counts = chapterCounts[novel._id.toString()] || {
+            const counts = chapterCounts.get(novel._id.toString()) || {
                 total: 0,
                 published: 0,
             };
@@ -57,8 +67,16 @@ const getAdminOverview = async (req, res) => {
             };
         });
 
+        const now = Date.now();
+        const usersWithLockStatus = users.map((user) => ({
+            ...user,
+            isLocked: Boolean(
+                user.lockUntil && new Date(user.lockUntil).getTime() > now
+            ),
+        }));
+
         // Separate users by role and attach books to each author
-        const authors = users
+        const authors = usersWithLockStatus
             .filter((user) => user.role === "author")
             .map((author) => {
                 const books = enrichedNovels.filter(
@@ -77,7 +95,7 @@ const getAdminOverview = async (req, res) => {
                 };
             });
 
-        const readers = users.filter((user) => user.role === "reader");
+        const readers = usersWithLockStatus.filter((user) => user.role === "reader");
         const publishedNovels = enrichedNovels.filter(
             (novel) => novel.publicationStatus === "Published"
         ).length;
@@ -98,6 +116,7 @@ const getAdminOverview = async (req, res) => {
             authors,
             readers,
             novels: enrichedNovels,
+            auditLogs,
         });
     } catch (error) {
         console.error("Admin overview error:", error.message);
@@ -139,6 +158,14 @@ const updateUserStatus = async (req, res) => {
 
         user.isActive = isActive;
         await user.save();
+
+        logAuditEvent({
+            action: "USER_STATUS_CHANGED",
+            userId: req.user._id,
+            actorEmail: req.user.email,
+            ipAddress: req.ip,
+            details: `${isActive ? "Activated" : "Suspended"} ${user.email}`,
+        });
 
         res.status(200).json({
             message: `Account ${isActive ? "activated" : "suspended"} successfully`,
@@ -186,12 +213,56 @@ const updateUserRole = async (req, res) => {
         user.role = role;
         await user.save();
 
+        logAuditEvent({
+            action: "USER_ROLE_CHANGED",
+            userId: req.user._id,
+            actorEmail: req.user.email,
+            ipAddress: req.ip,
+            details: `Changed ${user.email} role to ${role}`,
+        });
+
         res.status(200).json({
             message: `User role updated to ${role}`,
         });
     } catch (error) {
         console.error("Update user role error:", error.message);
         res.status(500).json({ message: "Failed to update user role" });
+    }
+};
+
+// PATCH /api/admin/users/:userId/unlock
+// Clear temporary brute-force lockout on a user account
+const unlockUserAccount = async (req, res) => {
+    try {
+        const { userId } = req.params;
+
+        if (!isValidObjectId(userId)) {
+            return res.status(400).json({ message: "Invalid user ID" });
+        }
+
+        const user = await User.findById(userId);
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        user.failedLoginAttempts = 0;
+        user.lockUntil = null;
+        await user.save();
+
+        logAuditEvent({
+            action: "USER_UNLOCKED",
+            userId: req.user._id,
+            actorEmail: req.user.email,
+            ipAddress: req.ip,
+            details: `Unlocked account ${user.email}`,
+        });
+
+        res.status(200).json({
+            message: `Account "${user.username}" unlocked successfully`,
+        });
+    } catch (error) {
+        console.error("Unlock user error:", error.message);
+        res.status(500).json({ message: "Failed to unlock account" });
     }
 };
 
@@ -219,6 +290,14 @@ const moderateNovelStatus = async (req, res) => {
 
         novel.publicationStatus = publicationStatus;
         await novel.save();
+
+        logAuditEvent({
+            action: "NOVEL_MODERATED",
+            userId: req.user._id,
+            actorEmail: req.user.email,
+            ipAddress: req.ip,
+            details: `Marked "${novel.title}" as ${publicationStatus}`,
+        });
 
         res.status(200).json({
             message: `Novel marked as ${publicationStatus}`,
@@ -248,6 +327,14 @@ const deleteNovelByAdmin = async (req, res) => {
         await Bookmark.deleteMany({ novel: novelId });
         await Novel.findByIdAndDelete(novelId);
 
+        logAuditEvent({
+            action: "NOVEL_DELETED_BY_ADMIN",
+            userId: req.user._id,
+            actorEmail: req.user.email,
+            ipAddress: req.ip,
+            details: `Deleted novel "${novel.title}" (${novelId})`,
+        });
+
         res.status(200).json({
             message: "Novel and its chapters deleted successfully",
         });
@@ -261,6 +348,7 @@ module.exports = {
     getAdminOverview,
     updateUserStatus,
     updateUserRole,
+    unlockUserAccount,
     moderateNovelStatus,
     deleteNovelByAdmin,
 };

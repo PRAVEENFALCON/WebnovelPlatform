@@ -991,6 +991,30 @@ button {
   color: #b91c1c;
 }
 
+.status-badge.locked {
+  margin-left: 6px;
+  background-color: #fef3c7;
+  color: #b45309;
+  border: 1px solid #f59e0b;
+}
+
+.audit-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+.audit-select {
+  padding: 8px 12px;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  color: #111111;
+  font-size: 14px;
+}
+
 .status-badge.draft {
   background-color: #f3f4f6;
   color: #4b5563;

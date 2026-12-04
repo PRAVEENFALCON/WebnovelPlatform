@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const { sanitizeText } = require("../utils/security");
 const { ensureSessionCsrfToken } = require("../middleware/csrfMiddleware");
+const { logAuditEvent } = require("../utils/auditLogger");
 
 // Validate strict email format
 const isValidEmail = (email) => {
@@ -51,7 +52,7 @@ const validatePassword = (password, username, email) => {
         return "Password must be text";
     }
 
-    if (password !== password.trim()) {
+    if (/^\s|\s$/.test(password)) {
         return "Password cannot have leading or trailing spaces";
     }
 
@@ -182,6 +183,14 @@ const registerUser = async (req, res) => {
             role: selectedRole,
         });
 
+        logAuditEvent({
+            action: "REGISTER",
+            userId: user._id,
+            actorEmail: user.email,
+            ipAddress: req.ip,
+            details: `Registered new ${user.role} account`,
+        });
+
         res.status(201).json({
             message: "Registration successful",
             user: {
@@ -236,6 +245,12 @@ const loginUser = async (req, res) => {
 
         // Generic message prevents revealing whether email exists
         if (!user) {
+            logAuditEvent({
+                action: "LOGIN_FAILED",
+                actorEmail: email.toLowerCase().trim(),
+                ipAddress: req.ip,
+                details: "Unknown email",
+            });
             return res.status(401).json({
                 message: "Invalid email or password",
             });
@@ -243,6 +258,13 @@ const loginUser = async (req, res) => {
 
         // Check account status
         if (!user.isActive) {
+            logAuditEvent({
+                action: "LOGIN_FAILED",
+                userId: user._id,
+                actorEmail: user.email,
+                ipAddress: req.ip,
+                details: "Suspended account login attempt",
+            });
             return res.status(403).json({
                 message: "This account is unavailable",
             });
@@ -250,6 +272,13 @@ const loginUser = async (req, res) => {
 
         // Check temporary brute-force lockout (15 minutes after 5 failed attempts)
         if (user.lockUntil && user.lockUntil > Date.now()) {
+            logAuditEvent({
+                action: "LOGIN_LOCKED",
+                userId: user._id,
+                actorEmail: user.email,
+                ipAddress: req.ip,
+                details: "Login blocked while account is locked",
+            });
             return res.status(429).json({
                 message: "Account temporarily locked due to failed login attempts. Try again in 15 minutes.",
             });
@@ -266,6 +295,13 @@ const loginUser = async (req, res) => {
                 user.failedLoginAttempts = 0;
                 await user.save();
                 console.warn(`LOGIN_LOCKED userId=${user._id} ip=${req.ip}`);
+                logAuditEvent({
+                    action: "LOGIN_LOCKED",
+                    userId: user._id,
+                    actorEmail: user.email,
+                    ipAddress: req.ip,
+                    details: "Account locked for 15 minutes after 5 failed logins",
+                });
 
                 return res.status(429).json({
                     message: "Too many failed login attempts. Account locked for 15 minutes.",
@@ -273,6 +309,13 @@ const loginUser = async (req, res) => {
             }
 
             await user.save();
+            logAuditEvent({
+                action: "LOGIN_FAILED",
+                userId: user._id,
+                actorEmail: user.email,
+                ipAddress: req.ip,
+                details: `Wrong password (attempt ${user.failedLoginAttempts}/5)`,
+            });
 
             return res.status(401).json({
                 message: "Invalid email or password",
@@ -308,6 +351,14 @@ const loginUser = async (req, res) => {
                     });
                 }
 
+                logAuditEvent({
+                    action: "LOGIN_SUCCESS",
+                    userId: user._id,
+                    actorEmail: user.email,
+                    ipAddress: req.ip,
+                    details: `Logged in as ${user.role}`,
+                });
+
                 res.status(200).json({
                     message: "Login successful",
                     csrfToken,
@@ -332,12 +383,23 @@ const loginUser = async (req, res) => {
 // LOGOUT USER
 
 const logoutUser = (req, res) => {
+    const userId = req.session?.userId || null;
+    const actorEmail = req.user?.email || "";
+
     req.session.destroy((error) => {
         if (error) {
             return res.status(500).json({
                 message: "Logout failed",
             });
         }
+
+        logAuditEvent({
+            action: "LOGOUT",
+            userId,
+            actorEmail,
+            ipAddress: req.ip,
+            details: "User logged out",
+        });
 
         res.clearCookie("webnovel.sid", {
             httpOnly: true,
