@@ -79,7 +79,8 @@ WebnovelPlatform/
 │       │   ├── Auth.jsx                # Login / Sign Up modal with role choice & password hints
 │       │   ├── AuthorDashboard.jsx     # Novel CRUD & Chapter Manager
 │       │   ├── ChapterReader.jsx       # Chapter reading view
-│       │   └── NovelDetails.jsx        # Novel overview & published chapter list
+│       │   ├── MyLibrary.jsx           # Saved bookmarked novels list
+│       │   └── NovelDetails.jsx        # Novel overview, bookmark toggle & chapter list
 │       ├── services/
 │       │   └── api.js                  # Axios client with credentials & automatic CSRF token
 │       ├── App.css

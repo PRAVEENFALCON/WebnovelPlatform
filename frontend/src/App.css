@@ -508,7 +508,20 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 18px;
+}
+
+.bookmark-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.bookmark-note {
+  font-size: 14px;
+  color: #15803d;
 }
 
 .details-info h3 {

@@ -7,6 +7,7 @@ import NovelDetails from './components/NovelDetails'
 import ChapterReader from './components/ChapterReader'
 import AuthorDashboard from './components/AuthorDashboard'
 import AdminDashboard from './components/AdminDashboard'
+import MyLibrary from './components/MyLibrary'
 
 const parseNovels = (result) => {
   const data =
@@ -140,6 +141,20 @@ function App() {
             Browse Novels
           </a>
 
+          {user && (
+            <a
+              href="#"
+              onClick={(e) => {
+                e.preventDefault()
+                setSelectedNovelId(null)
+                setSelectedChapterId(null)
+                setDashboardView('library')
+              }}
+            >
+              My Library
+            </a>
+          )}
+
           {user && ['author', 'admin'].includes(user.role) && (
             <a
               href="#"
@@ -203,6 +218,14 @@ function App() {
           <AdminDashboard onNovelsChange={fetchNovels} />
         ) : dashboardView === 'author' ? (
           <AuthorDashboard onNovelsChange={fetchNovels} />
+        ) : dashboardView === 'library' && user ? (
+          <MyLibrary
+            onBack={goHome}
+            onOpenNovel={(id) => {
+              setDashboardView(null)
+              openNovel(id)
+            }}
+          />
         ) : selectedChapterId ? (
           <ChapterReader
             chapterId={selectedChapterId}
@@ -211,6 +234,8 @@ function App() {
         ) : selectedNovelId ? (
           <NovelDetails
             novelId={selectedNovelId}
+            user={user}
+            onRequireLogin={() => openAuth('login')}
             onBack={goHome}
             onReadChapter={openChapter}
           />
